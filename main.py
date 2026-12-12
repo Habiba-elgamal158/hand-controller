@@ -1,4 +1,6 @@
 
+
+#Keys in the window:  1 mouse | 2 volume | 3 slides | 4 scroll | 5 draw | 6 media | c clear drawing | q quit
 import argparse
 import time
 import urllib.request
@@ -55,6 +57,14 @@ def draw(frame, hand, mode, status):
         cv2.rectangle(frame, (int(.2 * w), int(.2 * h)), (int(.8 * w), int(.8 * h)), (255, 255, 0), 1)
 
 
+def draw_strokes(frame, strokes):
+    h, w = frame.shape[:2]
+    for stroke in strokes:
+        pts = [(int(x * w), int(y * h)) for x, y in stroke]
+        for p, q in zip(pts, pts[1:]):
+            cv2.line(frame, p, q, (0, 200, 255), 5)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="print actions instead of doing them")
@@ -85,14 +95,19 @@ def main():
                 draw(frame, hand, mode, status)
             else:
                 ctrl.reset()
-            cv2.putText(frame, f"Mode: {mode.upper()}  (1 mouse / 2 volume / 3 slides / q quit)",
-                        (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+            if mode == "draw":
+                draw_strokes(frame, ctrl.strokes)
+            cv2.putText(frame, f"Mode: {mode.upper()}", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+            cv2.putText(frame, "1 mouse 2 volume 3 slides 4 scroll 5 draw 6 media | c clear | q quit",
+                        (10, frame.shape[0] - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
             cv2.putText(frame, status, (10, 65), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2)
             cv2.imshow("Hand Controller", frame)
             k = cv2.waitKey(1) & 0xFF
             if k == ord("q"):
                 break
-            if k in (ord("1"), ord("2"), ord("3")):
+            if k == ord("c"):
+                ctrl.clear_drawing()
+            if ord("1") <= k < ord("1") + len(MODES):
                 mode = MODES[k - ord("1")]
                 ctrl.reset()
     cap.release()
