@@ -23,11 +23,10 @@ def dist(a, b):
 
 
 def hand_size(lm):
-    return max(dist(lm[0], lm[9]), 1e-6)  # wrist -> middle-finger base
+    return max(dist(lm[0], lm[9]), 1e-6)  
 
 
 def pinch_ratio(lm, a, b):
-    """Distance between two landmarks, relative to hand size (works at any distance from camera)."""
     return dist(lm[a], lm[b]) / hand_size(lm)
 
 
@@ -62,15 +61,15 @@ class SwipeDetector:
 
 
 class HandController:
-    MARGIN = 0.2          # use the central 60% of the frame so screen corners are reachable
-    CLICK_RATIO = 0.15    # index-middle tips closer than this = click
-    CLICK_OPEN = 0.40     # fingers must first be spread wider than this (arms the click)
-    VOL_DEADZONE = 6      # ignore volume changes smaller than this (%)
+    MARGIN = 0.2          
+    CLICK_RATIO = 0.15    
+    CLICK_OPEN = 0.40     
+    VOL_DEADZONE = 6      
     VOL_RANGE = (0.2, 1.2)
-    SCROLL_GAIN = 25      # notches for a hand movement across the full frame height
+    SCROLL_GAIN = 80     
     SCROLL_DEADZONE = 0.004
-    CLEAR_HOLD = 0.6      # seconds of fist to clear the drawing
-    MEDIA_HOLD = 0.5      # seconds of open hand to trigger play/pause
+    CLEAR_HOLD = 0.6      
+    MEDIA_HOLD = 0.5      
 
     def __init__(self, actions):
         self.actions = actions
@@ -79,18 +78,18 @@ class HandController:
         self.swipe_cd = Cooldown(1.0)
         self.swipe = SwipeDetector()
         self.media_cd = Cooldown(1.5)
-        self.strokes = []  # drawing: list of strokes, each a list of (x, y) normalized points
+        self.strokes = []  
         self.reset()
 
     def reset(self):
         self.cursor = None
         self.click_armed = False
-        self.vol_level = None   # smoothed 0..100 target
-        self.vol_anchor = None  # level already applied
+        self.vol_level = None   
+        self.vol_anchor = None  
         self.swipe.clear()
         self.scroll_prev = None
         self.scroll_acc = 0.0
-        self.current = None      # stroke being drawn
+        self.current = None      
         self.fist_since = None
         self.open_since = None
         self.media_armed = False
@@ -100,7 +99,6 @@ class HandController:
         self.current = None
 
     def process(self, mode, hand, now):
-        """Handle one frame for one hand. Returns a short status string for the overlay."""
         up = fingers_up(hand)
         return getattr(self, f"_{mode}")(hand, up, now)
 
@@ -119,9 +117,9 @@ class HandController:
         if up["Middle"]:
             ratio = pinch_ratio(hand, 8, 12)
             if ratio > self.CLICK_OPEN:
-                self.click_armed = True          # peace sign = ready
+                self.click_armed = True         
             elif ratio < self.CLICK_RATIO and self.click_armed and self.click_cd.ready(now):
-                self.click_armed = False         # must open again before the next click
+                self.click_armed = False         
                 self.actions.click()
                 return "CLICK"
         else:
@@ -134,7 +132,7 @@ class HandController:
         target = float(np.interp(pinch_ratio(hand, 4, 8), [lo, hi], [0, 100]))
         self.vol_level = target if self.vol_level is None else self.vol_level + (target - self.vol_level) * 0.25
         if self.vol_anchor is None:
-            self.vol_anchor = self.vol_level  # relative control: start from wherever you are
+            self.vol_anchor = self.vol_level  
         delta = self.vol_level - self.vol_anchor
         steps = int(delta / 2) if abs(delta) >= self.VOL_DEADZONE else 0
         if steps:
@@ -144,7 +142,7 @@ class HandController:
 
     # ---- mode 3: slides ----
     def _slides(self, hand, up, now):
-        if sum(up.values()) < 4:  # need an open hand
+        if sum(up.values()) < 4:  
             self.swipe.clear()
             return "Open your hand, then swipe"
         direction = self.swipe.update(now, hand[0].x)
@@ -162,7 +160,7 @@ class HandController:
         if self.scroll_prev is not None:
             dy = y - self.scroll_prev
             if abs(dy) > self.SCROLL_DEADZONE:
-                self.scroll_acc += -dy * self.SCROLL_GAIN  # hand up -> page up
+                self.scroll_acc += -dy * self.SCROLL_GAIN  
             n = int(self.scroll_acc)
             if n:
                 self.actions.scroll(n)
@@ -183,7 +181,7 @@ class HandController:
                 return "CLEARED"
             return "Hold fist to clear"
         self.fist_since = None
-        if up["Index"] and not up["Middle"]:  # pen down
+        if up["Index"] and not up["Middle"]:  
             tip = hand[8]
             if self.current is None:
                 self.current = []
@@ -203,7 +201,7 @@ class HandController:
             if self.open_since is None:
                 self.open_since = now
             if self.media_armed and now - self.open_since >= self.MEDIA_HOLD and self.media_cd.ready(now):
-                self.media_armed = False  # must close the hand before the next trigger
+                self.media_armed = False  
                 self.actions.key("playpause")
                 return "PLAY / PAUSE"
             return "Holding..." if self.media_armed else "Close hand to re-arm"
