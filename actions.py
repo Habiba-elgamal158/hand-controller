@@ -34,8 +34,12 @@ class Actions:
             self._pg.press(name)
 
     def volume(self, steps):
-        """steps > 0 = louder, < 0 = quieter (each step ~2% on Windows)."""
         name = "volumeup" if steps > 0 else "volumedown"
         self._do("volume", steps)
         if not self.dry_run:
             self._pg.press(name, presses=abs(steps))
+
+    def scroll(self, amount):
+        self._do("scroll", int(amount))
+        if not self.dry_run:
+            self._pg.scroll(int(amount))
