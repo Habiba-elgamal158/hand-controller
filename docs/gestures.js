@@ -26,7 +26,7 @@ class Cooldown {
 }
 
 export class SwipeDetector {
-  constructor(windowSec = 0.4, minDx = 0.25) { this.windowSec = windowSec; this.minDx = minDx; this.hist = []; }
+  constructor(windowSec = 0.5, minDx = 0.18) { this.windowSec = windowSec; this.minDx = minDx; this.hist = []; }
   clear() { this.hist = []; }
   update(t, x) {
     this.hist.push([t, x]);
@@ -52,7 +52,7 @@ export class GestureEngine {
   constructor(cb = {}) {
     this.cb = cb;
     this.clickCd = new Cooldown(0.6);
-    this.swipeCd = new Cooldown(1.0);
+    this.swipeCd = new Cooldown(0.6);
     this.mediaCd = new Cooldown(1.5);
     this.swipe = new SwipeDetector();
     this.strokes = [];
@@ -66,6 +66,7 @@ export class GestureEngine {
     this.scrollPrev = null; this.scrollAcc = 0;
     this.current = null; this.fistSince = null;
     this.openSince = null; this.mediaArmed = false;
+    this.lastSwipe = null;
   }
 
   clearDrawing() { this.strokes = []; this.current = null; }
@@ -100,9 +101,18 @@ export class GestureEngine {
   }
 
   _slides(hand, up, now) {
-    if (Object.values(up).filter(Boolean).length < 4) { this.swipe.clear(); return "Open your hand, then swipe"; }
+    if (Object.values(up).filter(Boolean).length < 3) { this.swipe.clear(); return "Open your hand, then swipe"; }
     const d = this.swipe.update(now, hand[0].x);
-    if (d && this.swipeCd.ready(now)) { this.cb.swipe?.(d); return d === "right" ? "NEXT >>" : "<< PREVIOUS"; }
+    if (d) {
+      const last = this.lastSwipe;
+     
+      if (last && last.dir !== d && now - last.t < 0.8) return "Ignored the return motion";
+      if (this.swipeCd.ready(now)) {
+        this.lastSwipe = { dir: d, t: now };
+        this.cb.swipe?.(d);
+        return d === "right" ? "NEXT >>" : "<< PREVIOUS";
+      }
+    }
     return "Swipe left / right quickly";
   }
 
@@ -148,7 +158,7 @@ export class GestureEngine {
       if (this.mediaArmed && now - this.openSince >= GestureEngine.MEDIA_HOLD && this.mediaCd.ready(now)) {
         this.mediaArmed = false; this.cb.media?.(); return "PLAY / PAUSE";
       }
-      return this.mediaArmed ? "Hold" : "Close your hand first";
+      return this.mediaArmed ? "Hold..." : "Close your hand first";
     }
     this.openSince = null; this.mediaArmed = true;
     return "Open hand and hold = Play/Pause";
