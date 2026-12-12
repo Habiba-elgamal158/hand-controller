@@ -44,7 +44,7 @@ export class GestureEngine {
   static CLICK_RATIO = 0.15;
   static CLICK_OPEN = 0.40;
   static VOL_RANGE = [0.2, 1.2];
-  static SCROLL_GAIN = 25;
+  static SCROLL_GAIN = 80;
   static SCROLL_DEADZONE = 0.004;
   static CLEAR_HOLD = 0.6;
   static MEDIA_HOLD = 0.5;
