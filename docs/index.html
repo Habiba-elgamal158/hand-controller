@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hand Controller – control things with your hand</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#eef0f4; --muted:#9aa3b2; --accent:#4f8cff; --ok:#3ecf8e; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f4f6fa; --card:#ffffff; --line:#d9dee8; --text:#161a22; --muted:#5b6475; --accent:#2f6bff; --ok:#12a56a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, "Segoe UI", Tahoma, Arial, sans-serif; line-height:1.5; }
+  header { padding:20px 20px 8px; max-width:1100px; margin:auto; }
+  header h1 { margin:0 0 4px; font-size:1.5rem; }
+  header p { margin:0; color:var(--muted); }
+  main { max-width:1100px; margin:auto; padding:12px 20px 40px; display:grid; gap:16px; grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .stage { position:relative; direction:ltr; border-radius:10px; overflow:hidden; background:#000; aspect-ratio:4/3; }
+  .stage video, .stage canvas { position:absolute; inset:0; width:100%; height:100%; transform:scaleX(-1); object-fit:cover; }
+  .overlay-msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:16px; color:#fff; background:rgba(0,0,0,.55); }
+  button { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:10px; padding:8px 14px; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.6; cursor:default; }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .tabs button[aria-selected="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .hover { outline:3px solid var(--ok); outline-offset:2px; }
+  .bar { display:flex; gap:12px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  .pill { background:var(--bg); border:1px solid var(--line); border-radius:999px; padding:4px 12px; font-size:.9rem; }
+  #status { font-weight:600; }
+  .panel { display:none; }
+  .panel.active { display:block; }
+  .panel h2 { margin:0 0 4px; font-size:1.1rem; }
+  .hint { color:var(--muted); margin:0 0 12px; font-size:.95rem; }
+  .demo-btns { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .demo-btn { padding:22px 8px; font-size:1.1rem; text-align:center; }
+  .meter { height:26px; border-radius:13px; background:var(--bg); border:1px solid var(--line); overflow:hidden; direction:ltr; }
+  .meter > div { height:100%; width:0%; background:var(--ok); transition:width .08s; }
+  .slides { position:relative; height:220px; border-radius:10px; overflow:hidden; border:1px solid var(--line); }
+  .slide { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:2.2rem; font-weight:700; }
+  .slide.active { display:flex; }
+  .scrollbox { height:260px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:10px; background:var(--bg); }
+  .scrollbox p { margin:0 0 10px; }
+  #board { width:100%; height:auto; background:#fff; border-radius:10px; border:1px solid var(--line); direction:ltr; display:block; }
+  .player { display:flex; flex-direction:column; align-items:center; gap:10px; padding:14px; }
+  .eq { display:flex; gap:6px; align-items:flex-end; height:80px; direction:ltr; }
+  .eq span { width:14px; background:var(--accent); border-radius:4px; height:20%; animation:bounce 0.9s ease-in-out infinite; animation-play-state:paused; }
+  .eq.playing span { animation-play-state:running; }
+  .eq span:nth-child(2){animation-delay:.15s} .eq span:nth-child(3){animation-delay:.3s} .eq span:nth-child(4){animation-delay:.45s} .eq span:nth-child(5){animation-delay:.6s}
+  @keyframes bounce { 0%,100%{height:15%} 50%{height:100%} }
+  #cursor { position:fixed; left:0; top:0; width:26px; height:26px; margin:-13px 0 0 -13px; border-radius:50%; background:rgba(79,140,255,.45); border:3px solid var(--accent); pointer-events:none; z-index:999; display:none; }
+  #cursor.pulse { background:rgba(62,207,142,.7); }
+  .help { margin:0; padding-inline-start:18px; color:var(--muted); font-size:.92rem; }
+  .err { color:#ff6b6b; font-weight:600; }
+  footer { max-width:1100px; margin:auto; padding:0 20px 30px; color:var(--muted); font-size:.85rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🖐️ Hand Controller</h1>
+  <p>Control things with your hand in front of the camera. The video is processed on your device only and is never sent to a server.</p>
+</header>
+
+<main>
+  <section class="card">
+    <div class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div class="overlay-msg" id="startMsg">Click “Start”, then allow camera access</div>
+    </div>
+    <div class="bar">
+      <button id="startBtn" class="primary">▶ Start</button>
+      <span class="pill">Status: <span id="status">—</span></span>
+      <span class="pill">Fingers: <span id="fingers">–</span></span>
+    </div>
+    <p id="errBox" class="err"></p>
+    <ul class="help">
+      <li>Keep your whole hand visible to the camera, in good lighting.</li>
+      <li>Switch modes with the buttons or the keyboard: <b>1</b> to <b>6</b>, and <b>c</b> to clear the drawing.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <div class="tabs" id="tabs" role="tablist">
+      <button data-mode="mouse" aria-selected="true">1 · Cursor</button>
+      <button data-mode="volume" aria-selected="false">2 · Volume</button>
+      <button data-mode="slides" aria-selected="false">3 · Slides</button>
+      <button data-mode="scroll" aria-selected="false">4 · Scroll</button>
+      <button data-mode="draw" aria-selected="false">5 · Draw</button>
+      <button data-mode="media" aria-selected="false">6 · Media</button>
+    </div>
+
+    <div class="panel active" id="panel-mouse">
+      <h2>Cursor</h2>
+      <p class="hint">Raise only your index finger to move the cursor. Spread your index and middle fingers apart, then bring them together = click.</p>
+      <div class="demo-btns">
+        <button class="demo-btn" data-count="0">Click me · <b>0</b></button>
+        <button class="demo-btn" data-count="0">Me too · <b>0</b></button>
+        <button class="demo-btn" data-count="0">And me · <b>0</b></button>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-volume">
+      <h2>Volume</h2>
+      <p class="hint">Open and close your thumb and index finger. (On this page the level is absolute, not relative.)</p>
+      <div class="meter"><div id="volFill"></div></div>
+      <div class="bar"><span class="pill" id="volText">0%</span><button id="toneBtn">🔊 Play test tone</button></div>
+    </div>
+
+    <div class="panel" id="panel-slides">
+      <h2>Slides</h2>
+      <p class="hint">Open all your fingers and swipe your hand quickly: right = next, left = previous.</p>
+      <div class="slides" id="slides">
+        <div class="slide active" style="background:#e8f0ff;color:#1b3a8a">1 · Welcome</div>
+        <div class="slide" style="background:#e6fbf1;color:#116643">2 · MediaPipe</div>
+        <div class="slide" style="background:#fff4e0;color:#8a5a00">3 · Hand Landmarks</div>
+        <div class="slide" style="background:#fdeaf0;color:#8a1b45">4 · 21 Points</div>
+        <div class="slide" style="background:#efe8ff;color:#4b2a9a">5 · Thank you 🎉</div>
+      </div>
+      <div class="bar"><span class="pill">Slide <span id="slideNo">1</span> / 5</span></div>
+    </div>
+
+    <div class="panel" id="panel-scroll">
+      <h2>Scroll</h2>
+      <p class="hint">Raise only your index and middle fingers (the rest closed) and move your hand up and down.</p>
+      <div class="scrollbox" id="scrollBox"></div>
+    </div>
+
+    <div class="panel" id="panel-draw">
+      <h2>Draw in the air</h2>
+      <p class="hint">Index finger alone = draw. Two fingers or an open hand = pen up. Hold a fist for about a second = clear.</p>
+      <canvas id="board" width="640" height="420"></canvas>
+      <div class="bar"><button id="clearBtn">Clear</button></div>
+    </div>
+
+    <div class="panel" id="panel-media">
+      <h2>Play / Pause</h2>
+      <p class="hint">Close your hand, then open it fully and hold for half a second = Play / Pause.</p>
+      <div class="card player">
+        <div class="eq" id="eq"><span></span><span></span><span></span><span></span><span></span></div>
+        <strong id="playState">⏸ Paused</strong>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>Model: MediaPipe Hand Landmarker. This page is a demo: it only controls elements inside the page, not your computer.</footer>
+<div id="cursor"></div>
+
+<script type="module">
+  import { initUI, startCamera } from "./app.js";
+  const ui = initUI();
+  document.getElementById("startBtn").addEventListener("click", () => startCamera(ui));
+</script>
+</body>
+</html>
